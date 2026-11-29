@@ -28,6 +28,10 @@ Screenshots show the sample data in [`test/sample.patch`](test/sample.patch).
 - 📁 **File tree sidebar** — quick navigation across changed files
 - ⚡ **Fast** — diff parsed in Rust, rendered in React
 
+<img src="images/split-view.png" width="836" alt="A Makefile diff in the split view with the old lines on the left and the new lines on the right">
+
+Split view of [`test/sample.patch`](test/sample.patch) in the GitHub Light theme.
+
 ## Usage
 
 ```bash
