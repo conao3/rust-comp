@@ -132,6 +132,14 @@ export default function DiffFileView({ file, viewMode }: Props) {
             </table>
           ) : (
             <table className="diff-table diff-split">
+              <colgroup>
+                <col className="diff-col-line-num" />
+                <col className="diff-col-marker" />
+                <col className="diff-col-content" />
+                <col className="diff-col-line-num" />
+                <col className="diff-col-marker" />
+                <col className="diff-col-content" />
+              </colgroup>
               <tbody>
                 {file.hunks.map((hunk, i) => (
                   <DiffHunkView

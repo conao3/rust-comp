@@ -58,13 +58,12 @@ export default function DiffHunkView({ hunk, language, viewMode }: Props) {
         <td className="diff-line-number diff-hunk-at" colSpan={2}>
           @@
         </td>
-        <td className="diff-hunk-header-content">
+        <td className="diff-hunk-header-content diff-split-left">
           <span className="diff-hunk-ranges">
             {` -${hunk.oldStart},${hunk.oldCount} `}
           </span>
           {context && <span className="diff-hunk-context">{context}</span>}
         </td>
-        <td className="diff-hunk-divider"></td>
         <td className="diff-line-number diff-hunk-at" colSpan={2}>
           @@
         </td>
@@ -75,43 +74,9 @@ export default function DiffHunkView({ hunk, language, viewMode }: Props) {
         </td>
       </tr>
       {pairs.map(([left, right], i) => (
-        <tr key={i} className="diff-split-row">
-          {/* Left side (old/removed) */}
-          <td
-            className={`diff-split-cell diff-split-left ${left ? (left.type === "removed" ? "diff-line-removed" : left.type === "context" ? "diff-line-context" : "diff-line-empty") : "diff-line-empty"}`}
-          >
-            <table className="diff-split-inner">
-              <tbody>
-                {left ? (
-                  <DiffLineSplitLeft line={left} language={language} />
-                ) : (
-                  <tr className="diff-line diff-line-empty">
-                    <td className="diff-line-number"></td>
-                    <td className="diff-line-marker"></td>
-                    <td className="diff-line-content"></td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </td>
-          {/* Right side (new/added) */}
-          <td
-            className={`diff-split-cell diff-split-right ${right ? (right.type === "added" ? "diff-line-added" : right.type === "context" ? "diff-line-context" : "diff-line-empty") : "diff-line-empty"}`}
-          >
-            <table className="diff-split-inner">
-              <tbody>
-                {right ? (
-                  <DiffLineSplitRight line={right} language={language} />
-                ) : (
-                  <tr className="diff-line diff-line-empty">
-                    <td className="diff-line-number"></td>
-                    <td className="diff-line-marker"></td>
-                    <td className="diff-line-content"></td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </td>
+        <tr key={i} className="diff-line">
+          <DiffLineSplitLeft line={left} language={language} />
+          <DiffLineSplitRight line={right} language={language} />
         </tr>
       ))}
     </>

@@ -526,58 +526,69 @@ body {
 }
 
 /* === Added lines === */
-.diff-line-added td {
+.diff-line-added td,
+td.diff-line-added {
   background-color: var(--color-diff-addition-bg);
 }
 
-.diff-line-added .diff-line-number {
+.diff-line-added .diff-line-number,
+.diff-line-added.diff-line-number {
   background-color: var(--color-diff-addition-num-bg);
   color: var(--color-diff-addition-num-fg);
 }
 
-.diff-line-added .diff-line-marker {
+.diff-line-added .diff-line-marker,
+.diff-line-added.diff-line-marker {
   color: var(--color-diff-addition-fg);
 }
 
 /* === Removed lines === */
-.diff-line-removed td {
+.diff-line-removed td,
+td.diff-line-removed {
   background-color: var(--color-diff-deletion-bg);
 }
 
-.diff-line-removed .diff-line-number {
+.diff-line-removed .diff-line-number,
+.diff-line-removed.diff-line-number {
   background-color: var(--color-diff-deletion-num-bg);
   color: var(--color-diff-deletion-num-fg);
 }
 
-.diff-line-removed .diff-line-marker {
+.diff-line-removed .diff-line-marker,
+.diff-line-removed.diff-line-marker {
   color: var(--color-diff-deletion-fg);
 }
 
 /* === Context lines === */
-.diff-line-context td {
+.diff-line-context td,
+td.diff-line-context {
   background-color: var(--color-diff-neutral-bg);
 }
 
-.diff-line-context .diff-line-number {
+.diff-line-context .diff-line-number,
+.diff-line-context.diff-line-number {
   background-color: var(--color-diff-neutral-num-bg);
 }
 
-.diff-line-context .diff-line-marker {
+.diff-line-context .diff-line-marker,
+.diff-line-context.diff-line-marker {
   color: var(--color-fg-subtle);
 }
 
 /* === No-newline marker === */
-.diff-line-nonewline td {
+.diff-line-nonewline td,
+td.diff-line-nonewline {
   background-color: transparent;
 }
 
-.diff-line-nonewline .diff-line-content {
+.diff-line-nonewline .diff-line-content,
+.diff-line-nonewline.diff-line-content {
   color: var(--color-fg-muted);
   font-style: italic;
 }
 
 /* === Empty lines (split view placeholder) === */
-.diff-line-empty td {
+td.diff-line-empty {
   background-color: color-mix(
     in srgb,
     var(--color-canvas-subtle) 80%,
@@ -617,24 +628,18 @@ body {
 }
 
 /* === Split View === */
-.diff-split-row {
-  display: flex;
-  width: 100%;
+.diff-split .diff-line-content {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-.diff-split-cell {
-  flex: 1;
-  overflow: hidden;
+.diff-split .diff-hunk-header-content {
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
+.diff-split-left {
   border-right: 1px solid var(--color-border-muted);
-}
-
-.diff-split-cell:last-child {
-  border-right: none;
-}
-
-.diff-split-inner {
-  width: 100%;
-  border-collapse: collapse;
 }
 
 /* === Notices === */
