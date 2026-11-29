@@ -3,7 +3,7 @@
 INSTALL_DIR ?= $(HOME)/.local/bin
 BINARY = src-tauri/target/release/comp
 
-.PHONY: all build install uninstall dev check clean
+.PHONY: all build install uninstall dev check test clean
 
 all: build
 
