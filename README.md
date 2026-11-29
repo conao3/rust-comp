@@ -118,8 +118,8 @@ pnpm tauri dev
 # TypeScript type check
 pnpm tsc --noEmit
 
-# Rust tests
-cd src-tauri && cargo test
+# Frontend and Rust tests
+make test
 ```
 
 ## Architecture

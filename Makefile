@@ -21,8 +21,9 @@ check:
 	pnpm tsc --noEmit
 	cd src-tauri && cargo check
 
-## Run Rust tests
+## Run frontend + Rust tests
 test:
+	pnpm test
 	cd src-tauri && cargo test
 
 ## Install binary to INSTALL_DIR (default: ~/.local/bin)
