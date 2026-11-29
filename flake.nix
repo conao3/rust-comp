@@ -65,7 +65,10 @@
             projectRootFile = "flake.nix";
             programs = {
               nixfmt.enable = true;
-              rustfmt.enable = true;
+              rustfmt = {
+                enable = true;
+                edition = "2021";
+              };
               prettier.enable = true;
             };
             settings.global.excludes = [
