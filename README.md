@@ -11,7 +11,7 @@
 A fast, local diff viewer with **GitHub-identical UI** and GitLab theme support.
 Built with [Tauri v2](https://tauri.app/) (Rust backend) and React + TypeScript frontend.
 
-The name `comp` is short for *compare*, reflecting its role in comparing diffs.
+The name `comp` is short for _compare_, reflecting its role in comparing diffs.
 
 ```
 git diff | comp
