@@ -58,3 +58,32 @@ for (const [viewMode, columns] of [
     }
   });
 }
+
+test("no-newline row renders a single backslash", () => {
+  const diff = [
+    "diff --git a/file.txt b/file.txt",
+    "index abc1234..def5678 100644",
+    "--- a/file.txt",
+    "+++ b/file.txt",
+    "@@ -1 +1 @@",
+    "-old",
+    "+new",
+    "\\ No newline at end of file",
+    "",
+  ].join("\n");
+  const [file] = parseDiffClient(diff);
+  const noNewline = file.hunks[0].lines.find((l) => l.type === "no_newline");
+  assert.ok(noNewline);
+  assert.equal(noNewline.content, "No newline at end of file");
+  assert.equal(noNewline.oldLineNumber, undefined);
+  assert.equal(noNewline.newLineNumber, undefined);
+
+  const html = renderToStaticMarkup(
+    createElement(DiffFileView, { file, viewMode: "unified" }),
+  );
+  const [row] =
+    html.match(/<tr class="diff-line diff-line-nonewline">.*?<\/tr>/s) ?? [];
+  assert.ok(row, "expected a diff-line-nonewline row");
+  assert.equal((row.match(/\\/g) ?? []).length, 1);
+  assert.match(row, /No newline at end of file/);
+});

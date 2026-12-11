@@ -302,7 +302,7 @@ pub fn parse_diff(diff_text: &str) -> Vec<DiffFile> {
             } else if line == r"\ No newline at end of file" {
                 hunk.lines.push(DiffLine {
                     line_type: DiffLineType::NoNewline,
-                    content: line.to_string(),
+                    content: "No newline at end of file".to_string(),
                     old_line_number: None,
                     new_line_number: None,
                 });
@@ -393,5 +393,28 @@ index 0000000..e69de29
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].status, FileStatus::Added);
         assert_eq!(files[0].additions, 2);
+    }
+
+    #[test]
+    fn test_no_newline_at_end_of_file() {
+        let diff = r#"diff --git a/file.txt b/file.txt
+index abc1234..def5678 100644
+--- a/file.txt
++++ b/file.txt
+@@ -1 +1 @@
+-old
++new
+\ No newline at end of file
+"#;
+        let files = parse_diff(diff);
+        assert_eq!(files.len(), 1);
+        let no_newline = files[0].hunks[0]
+            .lines
+            .iter()
+            .find(|l| l.line_type == DiffLineType::NoNewline)
+            .expect("expected a NoNewline line");
+        assert_eq!(no_newline.content, "No newline at end of file");
+        assert_eq!(no_newline.old_line_number, None);
+        assert_eq!(no_newline.new_line_number, None);
     }
 }
