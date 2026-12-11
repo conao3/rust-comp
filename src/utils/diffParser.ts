@@ -174,7 +174,10 @@ export function parseDiffClient(diffText: string): DiffFile[] {
           oldLineNumber: oldLine++,
         });
       } else if (line === "\\ No newline at end of file") {
-        currentHunk.lines.push({ type: "no_newline", content: line });
+        currentHunk.lines.push({
+          type: "no_newline",
+          content: "No newline at end of file",
+        });
       } else {
         const content = line.startsWith(" ") ? line.slice(1) : line;
         currentHunk.lines.push({
