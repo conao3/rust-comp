@@ -4,6 +4,11 @@
 use std::io::{self, Read};
 
 fn main() {
+    launch(read_diff_input(), rust_comp_lib::run_with_initial_diff);
+}
+
+/// Reads the diff text the launcher was given.
+fn read_diff_input() -> String {
     let args: Vec<String> = std::env::args().collect();
 
     // Determine the diff text source:
@@ -11,7 +16,7 @@ fn main() {
     // 2. If a file path is given as an argument, read from file
     // 3. Otherwise, default to `git diff` in current directory
 
-    let diff_text = if is_stdin_piped() {
+    if is_stdin_piped() {
         // git diff | comp
         let mut buf = String::new();
         io::stdin()
@@ -33,11 +38,13 @@ fn main() {
             .map(|p| p.to_string_lossy().to_string())
             .unwrap_or_default();
         rust_comp_lib::diff_util::run_git_diff(&repo_path, &[]).unwrap_or_default()
-    };
+    }
+}
 
-    let initial_diff = prepare_initial_diff(diff_text);
-
-    rust_comp_lib::run_with_initial_diff(initial_diff);
+/// The whole startup path after the diff text is read: hands the diff to `start_app` in memory.
+/// Nothing on this path writes the diff to a file.
+fn launch(diff_text: String, start_app: impl FnOnce(Option<String>)) {
+    start_app(prepare_initial_diff(diff_text));
 }
 
 fn prepare_initial_diff(diff_text: String) -> Option<String> {
@@ -75,6 +82,15 @@ fn libc_isatty(fd: i32) -> i32 {
 mod tests {
     use super::*;
 
+    fn entries(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+        let mut entries: Vec<_> = std::fs::read_dir(dir)
+            .expect("read test TMPDIR")
+            .map(|entry| entry.expect("read test TMPDIR entry").path())
+            .collect();
+        entries.sort();
+        entries
+    }
+
     #[test]
     fn test_startup_creates_no_temp_patch_file() {
         let base =
@@ -89,11 +105,15 @@ mod tests {
             std::env::remove_var("COMP_DIFF_PATH");
         }
 
-        let prepared = prepare_initial_diff("diff --git a/a b/a\n".to_string());
-        assert_eq!(prepared.as_deref(), Some("diff --git a/a b/a\n"));
-
-        let patch_path = base.join(format!("comp-diff-{}.patch", std::process::id()));
-        let exists = patch_path.exists();
+        let mut started = Vec::new();
+        let mut entries_at_start = Vec::new();
+        let mut diff_path_at_start = None;
+        launch("diff --git a/a b/a\n".to_string(), |initial_diff| {
+            entries_at_start = entries(&base);
+            diff_path_at_start = std::env::var_os("COMP_DIFF_PATH");
+            started.push(initial_diff);
+        });
+        let entries_after = entries(&base);
 
         unsafe {
             match prev_tmpdir {
@@ -107,10 +127,25 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(&base);
 
+        assert_eq!(started, vec![Some("diff --git a/a b/a\n".to_string())]);
         assert!(
-            !exists,
-            "expected no comp-diff-<pid>.patch in TMPDIR, but found {}",
-            patch_path.display()
+            entries_at_start.is_empty(),
+            "expected no file in TMPDIR when the app starts, found {entries_at_start:?}"
         );
+        assert!(
+            entries_after.is_empty(),
+            "expected no file in TMPDIR after startup, found {entries_after:?}"
+        );
+        assert_eq!(
+            diff_path_at_start, None,
+            "startup must hand the diff over in memory, not through COMP_DIFF_PATH"
+        );
+    }
+
+    #[test]
+    fn test_startup_with_empty_diff_starts_without_initial_diff() {
+        let mut started = Vec::new();
+        launch(String::new(), |initial_diff| started.push(initial_diff));
+        assert_eq!(started, vec![None]);
     }
 }
