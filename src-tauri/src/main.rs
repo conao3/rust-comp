@@ -35,19 +35,17 @@ fn main() {
         rust_comp_lib::diff_util::run_git_diff(&repo_path, &[]).unwrap_or_default()
     };
 
-    // Write diff text to a temp file and expose via environment variable.
-    // The Tauri app reads it via the `cmd_get_initial_diff` command.
-    if !diff_text.is_empty() {
-        let tmp_path = std::env::temp_dir().join(format!("comp-diff-{}.patch", std::process::id()));
-        if std::fs::write(&tmp_path, &diff_text).is_ok() {
-            // Safety: setting env var before Tauri initializes is fine
-            unsafe {
-                std::env::set_var("COMP_DIFF_PATH", &tmp_path);
-            }
-        }
-    }
+    let initial_diff = prepare_initial_diff(diff_text);
 
-    rust_comp_lib::run();
+    rust_comp_lib::run_with_initial_diff(initial_diff);
+}
+
+fn prepare_initial_diff(diff_text: String) -> Option<String> {
+    if diff_text.is_empty() {
+        None
+    } else {
+        Some(diff_text)
+    }
 }
 
 /// Returns true if stdin is piped (not a terminal).
@@ -71,4 +69,48 @@ extern "C" {
 #[cfg(unix)]
 fn libc_isatty(fd: i32) -> i32 {
     unsafe { isatty(fd) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_startup_creates_no_temp_patch_file() {
+        let base =
+            std::env::temp_dir().join(format!("rust-comp-test-tmpdir-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).expect("create test TMPDIR");
+
+        let prev_tmpdir = std::env::var_os("TMPDIR");
+        let prev_diff_path = std::env::var_os("COMP_DIFF_PATH");
+        unsafe {
+            std::env::set_var("TMPDIR", &base);
+            std::env::remove_var("COMP_DIFF_PATH");
+        }
+
+        let prepared = prepare_initial_diff("diff --git a/a b/a\n".to_string());
+        assert_eq!(prepared.as_deref(), Some("diff --git a/a b/a\n"));
+
+        let patch_path = base.join(format!("comp-diff-{}.patch", std::process::id()));
+        let exists = patch_path.exists();
+
+        unsafe {
+            match prev_tmpdir {
+                Some(v) => std::env::set_var("TMPDIR", v),
+                None => std::env::remove_var("TMPDIR"),
+            }
+            match prev_diff_path {
+                Some(v) => std::env::set_var("COMP_DIFF_PATH", v),
+                None => std::env::remove_var("COMP_DIFF_PATH"),
+            }
+        }
+        let _ = std::fs::remove_dir_all(&base);
+
+        assert!(
+            !exists,
+            "expected no comp-diff-<pid>.patch in TMPDIR, but found {}",
+            patch_path.display()
+        );
+    }
 }

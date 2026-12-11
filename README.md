@@ -158,7 +158,7 @@ rust-comp/
 ### How It Works
 
 1. `comp` binary reads diff from stdin, file arg, or runs `git diff`
-2. Diff text is written to a temp file (`$COMP_DIFF_PATH`)
+2. Diff text is passed to the Tauri app in memory (or read from `$COMP_DIFF_PATH` / `$COMP_DIFF_TEXT` if set)
 3. Tauri window opens; React calls `cmd_get_initial_diff` via Tauri IPC
 4. Rust parses the diff into `Vec<DiffFile>` (structured JSON)
 5. React renders the structured data with GitHub-identical CSS
