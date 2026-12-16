@@ -1,8 +1,12 @@
+import { useEffect, useRef } from "react";
+import type { IndexedDiffFile } from "../../utils/fileFilter";
 import type { DiffFile } from "../../types/diff";
 
 interface Props {
-  files: DiffFile[];
-  onFileClick?: (file: DiffFile, index: number) => void;
+  files: IndexedDiffFile[];
+  totalCount: number;
+  query: string;
+  onQueryChange: (query: string) => void;
 }
 
 function FileIcon({ status }: { status: DiffFile["status"] }) {
@@ -12,7 +16,6 @@ function FileIcon({ status }: { status: DiffFile["status"] }) {
     modified: "var(--color-fg-muted)",
     renamed: "var(--color-accent-fg)",
     copied: "var(--color-accent-fg)",
-    binary: "var(--color-fg-muted)",
   };
   return (
     <svg
@@ -27,17 +30,24 @@ function FileIcon({ status }: { status: DiffFile["status"] }) {
   );
 }
 
-function StatusMarker({ status }: { status: DiffFile["status"] }) {
+function StatusMarker({ file }: { file: DiffFile }) {
+  const { status, binary } = file;
   const markers: Record<DiffFile["status"], { char: string; cls: string }> = {
     added: { char: "A", cls: "filetree-status-added" },
     deleted: { char: "D", cls: "filetree-status-deleted" },
     modified: { char: "M", cls: "filetree-status-modified" },
     renamed: { char: "R", cls: "filetree-status-renamed" },
     copied: { char: "C", cls: "filetree-status-renamed" },
-    binary: { char: "B", cls: "filetree-status-modified" },
   };
   const { char, cls } = markers[status];
-  return <span className={`filetree-status ${cls}`}>{char}</span>;
+  return (
+    <span
+      className={`filetree-status ${cls}`}
+      title={binary ? `${status}, binary` : status}
+    >
+      {binary && status === "modified" ? "B" : char}
+    </span>
+  );
 }
 
 /**
@@ -50,44 +60,97 @@ function getDisplayName(path: string): { name: string; dir: string } {
   return { name, dir };
 }
 
-export default function FileTree({ files, onFileClick }: Props) {
-  if (files.length === 0) return null;
+export default function FileTree({
+  files,
+  totalCount,
+  query,
+  onQueryChange,
+}: Props) {
+  const input = useRef<HTMLInputElement>(null);
 
-  const totalAdditions = files.reduce((sum, f) => sum + f.additions, 0);
-  const totalDeletions = files.reduce((sum, f) => sum + f.deletions, 0);
+  useEffect(() => {
+    function focusFilter(event: KeyboardEvent) {
+      if (
+        event.key !== "/" ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        (event.target instanceof HTMLElement &&
+          event.target.closest(
+            "input, textarea, select, [contenteditable]:not([contenteditable='false'])",
+          ))
+      ) {
+        return;
+      }
+      event.preventDefault();
+      input.current?.focus();
+    }
+    window.addEventListener("keydown", focusFilter);
+    return () => window.removeEventListener("keydown", focusFilter);
+  }, []);
 
-  const scrollToFile = (index: number) => {
-    const el = document.querySelectorAll(".diff-file")[index];
-    el?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
+  const totalAdditions = files.reduce(
+    (sum, { file }) => sum + file.additions,
+    0,
+  );
+  const totalDeletions = files.reduce(
+    (sum, { file }) => sum + file.deletions,
+    0,
+  );
+
+  function scrollToFile(index: number) {
+    const section = document.getElementById(`diff-file-${index}`);
+    section?.focus({ preventScroll: true });
+    section?.scrollIntoView({ block: "start" });
+  }
 
   return (
     <aside className="filetree">
       <div className="filetree-header">
         <span className="filetree-title">Changed files</span>
-        <span className="filetree-count">{files.length}</span>
+        <span className="filetree-count" aria-live="polite">
+          {files.length === totalCount
+            ? totalCount
+            : `${files.length} of ${totalCount}`}
+        </span>
+      </div>
+      <div className="filetree-filter">
+        <input
+          ref={input}
+          type="search"
+          aria-label="Filter changed files by path"
+          aria-keyshortcuts="/"
+          placeholder="Filter files (/)"
+          value={query}
+          onChange={(event) => onQueryChange(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && query) {
+              event.preventDefault();
+              onQueryChange("");
+            }
+          }}
+        />
       </div>
       <div className="filetree-summary">
         <span className="filetree-additions">+{totalAdditions}</span>
         <span className="filetree-deletions">-{totalDeletions}</span>
       </div>
       <ul className="filetree-list">
-        {files.map((file, i) => {
+        {files.map(({ file, index }) => {
           const { name, dir } = getDisplayName(file.newPath || file.oldPath);
           return (
-            <li key={i} className="filetree-item">
+            <li key={index} className="filetree-item">
               <button
                 className="filetree-item-btn"
-                onClick={() => {
-                  scrollToFile(i);
-                  onFileClick?.(file, i);
-                }}
+                onClick={() => scrollToFile(index)}
                 title={file.newPath || file.oldPath}
               >
                 <FileIcon status={file.status} />
                 <span className="filetree-filename">{name}</span>
                 {dir && <span className="filetree-dir">{dir}</span>}
-                <StatusMarker status={file.status} />
+                <StatusMarker file={file} />
               </button>
             </li>
           );

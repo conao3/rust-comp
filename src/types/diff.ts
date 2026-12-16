@@ -26,7 +26,7 @@ export interface DiffHunk {
 }
 
 export type FileStatus =
-  "added" | "deleted" | "modified" | "renamed" | "copied" | "binary";
+  "added" | "deleted" | "modified" | "renamed" | "copied";
 
 export interface DiffFile {
   /** Original file path (before the change) */
@@ -34,6 +34,7 @@ export interface DiffFile {
   /** New file path (after the change) */
   newPath: string;
   status: FileStatus;
+  binary: boolean;
   additions: number;
   deletions: number;
   hunks: DiffHunk[];

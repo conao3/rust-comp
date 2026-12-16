@@ -27,7 +27,7 @@ Screenshots show the sample data in [`test/sample.patch`](test/sample.patch).
 - 🦊 **GitLab UI theme** — switch to GitLab Pajamas design with one click
 - 🌗 **Dark mode** — GitHub Dark and GitLab Dark themes
 - 📐 **Unified & Split view** — toggle between unified and side-by-side diff
-- 📁 **File tree sidebar** — quick navigation across changed files
+- 📁 **File tree sidebar** — filter changed files by path and jump to a file
 - ⚡ **Fast** — diff parsed in Rust, rendered in React
 
 <img src="images/split-view.png" width="836" alt="A Makefile diff in the split view with the old lines on the left and the new lines on the right">
@@ -50,9 +50,17 @@ comp HEAD~1
 comp HEAD~1 -- src/
 comp HEAD~3 HEAD~1
 
-# Show current working tree diff
+# Show the unstaged working-tree diff when stdin is a terminal
 comp
 ```
+
+A single existing file argument is read as a patch. To show the Git diff for
+that path instead, use `comp -- path/to/file`. With no arguments, the launcher
+honors `COMP_DIFF_PATH` or `COMP_DIFF_TEXT` before checking stdin. An empty
+pipe is an empty diff, not an instruction to run Git.
+
+In the sidebar, enter any part of the old or new path to narrow the file list.
+Press `/` to focus the filter, or `Esc` in the filter to clear it.
 
 ## Theme Switching
 
@@ -147,21 +155,21 @@ rust-comp/
 │   │   ├── gitlab-light.css
 │   │   └── gitlab-dark.css
 │   ├── types/diff.ts         # TypeScript types (mirrors Rust structs)
-│   └── utils/diffParser.ts   # Client-side diff parser (fallback)
+│   └── utils/fileFilter.ts   # Path matching and stable navigation indices
 └── src-tauri/                # Rust backend
     └── src/
-        ├── main.rs           # CLI entry: stdin/file/git diff → Tauri window
-        ├── lib.rs            # Tauri commands registration
-        └── diff.rs           # Unified diff parser + git diff runner
+        ├── main.rs           # CLI entry: input → Tauri window
+        ├── cli.rs            # Select and read the patch or run git diff
+        ├── lib.rs            # Read-only Tauri command registration
+        └── diff.rs           # Unified diff parser
 ```
 
 ### How It Works
 
-1. `comp` binary reads diff from stdin, file arg, or runs `git diff`
-2. Diff text is passed to the Tauri app in memory (or read from `$COMP_DIFF_PATH` / `$COMP_DIFF_TEXT` if set)
-3. Tauri window opens; React calls `cmd_get_initial_diff` via Tauri IPC
-4. Rust parses the diff into `Vec<DiffFile>` (structured JSON)
-5. React renders the structured data with GitHub-identical CSS
+1. The `comp` binary selects the input, reports read or Git errors, and passes the text to Tauri in memory.
+2. Rust parses the patch once and keeps the structured result. It recognizes Git and plain unified patches, including renames, copies, and binary notices.
+3. React reads the already parsed diff through `cmd_get_initial_diff`. This command does not accept file paths or run Git.
+4. React renders the structured data in the selected theme and view mode.
 
 ## License
 

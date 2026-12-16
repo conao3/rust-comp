@@ -68,6 +68,10 @@ export function inlineDiffRemoved(
   removedLine: string,
   addedLine: string,
 ): InlineSegment[] {
+  // Keep generated or minified lines readable without tokenizing very large strings.
+  if (removedLine.length + addedLine.length > 8192) {
+    return [{ text: removedLine, changed: false }];
+  }
   const tokA = tokenize(removedLine);
   const tokB = tokenize(addedLine);
 
@@ -106,6 +110,10 @@ export function inlineDiffAdded(
   removedLine: string,
   addedLine: string,
 ): InlineSegment[] {
+  // Keep generated or minified lines readable without tokenizing very large strings.
+  if (removedLine.length + addedLine.length > 8192) {
+    return [{ text: addedLine, changed: false }];
+  }
   const tokA = tokenize(removedLine);
   const tokB = tokenize(addedLine);
 

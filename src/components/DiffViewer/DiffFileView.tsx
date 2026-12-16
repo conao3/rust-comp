@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import type { DiffFile } from "../../types/diff";
 import DiffHunkView from "./DiffHunkView";
 
 interface Props {
   file: DiffFile;
+  id: string;
   viewMode: "unified" | "split";
 }
 
@@ -13,7 +14,10 @@ interface Props {
  * Otherwise: "new/path"
  */
 function formatFilePath(file: DiffFile): string {
-  if (file.status === "renamed" && file.oldPath !== file.newPath) {
+  if (
+    (file.status === "renamed" || file.status === "copied") &&
+    file.oldPath !== file.newPath
+  ) {
     return `${file.oldPath} → ${file.newPath}`;
   }
   return file.newPath || file.oldPath;
@@ -65,21 +69,26 @@ function StatusBadge({ status }: { status: DiffFile["status"] }) {
     modified: { text: "", cls: "" },
     renamed: { text: "RENAMED", cls: "badge-renamed" },
     copied: { text: "COPIED", cls: "badge-renamed" },
-    binary: { text: "BINARY", cls: "badge-binary" },
   };
   const { text, cls } = labels[status];
   if (!text) return null;
   return <span className={`diff-file-badge ${cls}`}>{text}</span>;
 }
 
-export default function DiffFileView({ file, viewMode }: Props) {
+function DiffFileView({ file, id, viewMode }: Props) {
   const [collapsed, setCollapsed] = useState(false);
 
-  const isBinary = file.status === "binary";
+  const isBinary = file.binary;
   const isEmpty = !isBinary && file.hunks.length === 0;
 
   return (
-    <div className="diff-file" data-status={file.status}>
+    <section
+      id={id}
+      tabIndex={-1}
+      aria-label={formatFilePath(file)}
+      className="diff-file"
+      data-status={file.status}
+    >
       {/* File header */}
       <div className="diff-file-header">
         <button
@@ -100,6 +109,9 @@ export default function DiffFileView({ file, viewMode }: Props) {
         </button>
         <span className="diff-file-path">{formatFilePath(file)}</span>
         <StatusBadge status={file.status} />
+        {isBinary && (
+          <span className="diff-file-badge badge-binary">BINARY</span>
+        )}
         <div className="diff-file-header-spacer" />
         <StatsBar additions={file.additions} deletions={file.deletions} />
       </div>
@@ -154,6 +166,8 @@ export default function DiffFileView({ file, viewMode }: Props) {
           )}
         </div>
       )}
-    </div>
+    </section>
   );
 }
+
+export default memo(DiffFileView);

@@ -104,6 +104,6 @@ export function escapeHtml(text: string): string {
  * but acceptable for most practical diffs.
  */
 export function highlightLine(line: string, language?: string): string {
-  if (!language) return escapeHtml(line);
+  if (!language || line.length > 4096) return escapeHtml(line);
   return highlightCode(line, language);
 }

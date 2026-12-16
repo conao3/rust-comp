@@ -1,14 +1,15 @@
-import type { DiffFile } from "../../types/diff";
+import type { IndexedDiffFile } from "../../utils/fileFilter";
 import { useTheme } from "../../context/ThemeContext";
 import DiffFileView from "./DiffFileView";
 
 interface Props {
-  files: DiffFile[];
+  files: IndexedDiffFile[];
   loading: boolean;
   error: string | null;
+  filtered: boolean;
 }
 
-export default function DiffViewer({ files, loading, error }: Props) {
+export default function DiffViewer({ files, loading, error, filtered }: Props) {
   const { viewMode } = useTheme();
 
   if (loading) {
@@ -24,6 +25,17 @@ export default function DiffViewer({ files, loading, error }: Props) {
     return (
       <div className="diff-error">
         <strong>Error:</strong> {error}
+      </div>
+    );
+  }
+
+  if (filtered) {
+    return (
+      <div className="diff-empty">
+        <p className="diff-empty-title">No files match your filter</p>
+        <p className="diff-empty-subtitle">
+          Try another path or clear the filter.
+        </p>
       </div>
     );
   }
@@ -58,9 +70,10 @@ export default function DiffViewer({ files, loading, error }: Props) {
 
   return (
     <div className="diff-viewer">
-      {files.map((file, i) => (
+      {files.map(({ file, index }) => (
         <DiffFileView
-          key={`${file.newPath}-${i}`}
+          key={index}
+          id={`diff-file-${index}`}
           file={file}
           viewMode={viewMode}
         />

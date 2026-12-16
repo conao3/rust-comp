@@ -21,22 +21,51 @@ const ThemeContext = createContext<ThemeContextValue>({
   setViewMode: () => {},
 });
 
+const themes = [
+  "github-light",
+  "github-dark",
+  "gitlab-light",
+  "gitlab-dark",
+] as const;
+const viewModes = ["unified", "split"] as const;
+
+function readPreference<T extends string>(
+  key: string,
+  values: readonly T[],
+  fallback: T,
+): T {
+  try {
+    const stored = localStorage.getItem(key);
+    return values.find((value) => value === stored) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writePreference(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // The selected preference still applies for the current session.
+  }
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeName>(() => {
-    return (localStorage.getItem("comp-theme") as ThemeName) || "github-light";
+    return readPreference("comp-theme", themes, "github-light");
   });
   const [viewMode, setViewModeState] = useState<ViewMode>(() => {
-    return (localStorage.getItem("comp-view-mode") as ViewMode) || "unified";
+    return readPreference("comp-view-mode", viewModes, "unified");
   });
 
   const setTheme = (t: ThemeName) => {
     setThemeState(t);
-    localStorage.setItem("comp-theme", t);
+    writePreference("comp-theme", t);
   };
 
   const setViewMode = (v: ViewMode) => {
     setViewModeState(v);
-    localStorage.setItem("comp-view-mode", v);
+    writePreference("comp-view-mode", v);
   };
 
   // Apply theme class to document root
