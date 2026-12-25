@@ -22,7 +22,7 @@ interface Props {
  * e.g. "@@ -1,5 +1,7 @@ function foo()" → "function foo()"
  */
 function parseHunkContext(header: string): string {
-  const match = header.match(/@@ [^@]* @@\s*(.*)/);
+  const match = header.match(/^@@+ [^@]* @@+\s*(.*)/);
   return match?.[1]?.trim() ?? "";
 }
 
@@ -83,60 +83,82 @@ export default function DiffHunkView({ hunk, language, viewMode }: Props) {
   );
 }
 
+interface ChangeBlock {
+  removed: DiffLine[];
+  added: DiffLine[];
+  /** "No newline" markers for the old and new side */
+  oldMarker: DiffLine | null;
+  newMarker: DiffLine | null;
+  /** Index of the first line after the block */
+  end: number;
+}
+
+/**
+ * Collect the run of removed lines and the run of added lines that replaces it.
+ * A "No newline" marker belongs to the side of the line directly before it.
+ */
+function readChangeBlock(lines: DiffLine[], start: number): ChangeBlock {
+  let end = start;
+  function readSide(type: "removed" | "added"): [DiffLine[], DiffLine | null] {
+    const from = end;
+    while (lines[end]?.type === type) end++;
+    const side = lines.slice(from, end);
+    if (side.length > 0 && lines[end]?.type === "no_newline") {
+      return [side, lines[end++]];
+    }
+    return [side, null];
+  }
+  const [removed, oldMarker] = readSide("removed");
+  const [added, newMarker] = readSide("added");
+  return { removed, added, oldMarker, newMarker, end };
+}
+
 /**
  * Build unified view lines with inline word-level diff highlighting.
- * Detects consecutive removed+added line pairs and computes word diffs.
+ * The nth removed line of a block is compared with its nth added line.
  */
 function buildUnifiedLinesWithInlineDiff(
   lines: DiffLine[],
   language?: string,
 ): React.ReactNode[] {
-  const result: React.ReactNode[] = [];
+  const inlineHtml = new Map<DiffLine, string>();
   let i = 0;
   while (i < lines.length) {
-    const line = lines[i];
-    if (line.type === "removed") {
-      // Look ahead for paired added line
-      const next = lines[i + 1];
-      if (next?.type === "added") {
-        // Compute word-level inline diff
-        const removedHtml = renderInlineDiffHtml(
-          inlineDiffRemoved(line.content, next.content),
+    const { removed, added, end } = readChangeBlock(lines, i);
+    const paired = Math.min(removed.length, added.length);
+    for (let n = 0; n < paired; n++) {
+      const before = removed[n].content;
+      const after = added[n].content;
+      inlineHtml.set(
+        removed[n],
+        renderInlineDiffHtml(
+          inlineDiffRemoved(before, after),
           "inline-diff-removed",
-        );
-        const addedHtml = renderInlineDiffHtml(
-          inlineDiffAdded(line.content, next.content),
+        ),
+      );
+      inlineHtml.set(
+        added[n],
+        renderInlineDiffHtml(
+          inlineDiffAdded(before, after),
           "inline-diff-added",
-        );
-        result.push(
-          <DiffLineUnified
-            key={i}
-            line={line}
-            language={language}
-            inlineDiffHtml={removedHtml}
-          />,
-        );
-        result.push(
-          <DiffLineUnified
-            key={i + 1}
-            line={next}
-            language={language}
-            inlineDiffHtml={addedHtml}
-          />,
-        );
-        i += 2;
-        continue;
-      }
+        ),
+      );
     }
-    result.push(<DiffLineUnified key={i} line={line} language={language} />);
-    i++;
+    i = Math.max(end, i + 1);
   }
-  return result;
+  return lines.map((line, key) => (
+    <DiffLineUnified
+      key={key}
+      line={line}
+      language={language}
+      inlineDiffHtml={inlineHtml.get(line)}
+    />
+  ));
 }
 
 /**
  * Build side-by-side pairs for split view.
- * Pairs removed lines with the following added lines.
+ * The nth removed line of a block sits beside its nth added line.
  * Context lines appear on both sides.
  */
 function buildSplitPairs(
@@ -145,26 +167,18 @@ function buildSplitPairs(
   const pairs: [DiffLine | null, DiffLine | null][] = [];
   let i = 0;
   while (i < lines.length) {
-    const line = lines[i];
-    if (line.type === "context" || line.type === "no_newline") {
-      pairs.push([line, line]);
+    const block = readChangeBlock(lines, i);
+    if (block.end === i) {
+      pairs.push([lines[i], lines[i]]);
       i++;
-    } else if (line.type === "removed") {
-      // Look ahead for paired added line
-      const next = lines[i + 1];
-      if (next?.type === "added") {
-        pairs.push([line, next]);
-        i += 2;
-      } else {
-        pairs.push([line, null]);
-        i++;
-      }
-    } else if (line.type === "added") {
-      pairs.push([null, line]);
-      i++;
-    } else {
-      i++;
+      continue;
     }
+    const { removed, added, oldMarker, newMarker } = block;
+    for (let n = 0; n < Math.max(removed.length, added.length); n++) {
+      pairs.push([removed[n] ?? null, added[n] ?? null]);
+    }
+    if (oldMarker || newMarker) pairs.push([oldMarker, newMarker]);
+    i = block.end;
   }
   return pairs;
 }

@@ -125,21 +125,37 @@ fn parse_range(range: &str) -> Option<(u32, u32)> {
     Some((start, count))
 }
 
-fn parse_hunk_header(header: &str) -> Option<DiffHunk> {
-    let (ranges, tail) = header.strip_prefix("@@ ")?.split_once(" @@")?;
+/// Parse `@@ -a,b +c,d @@`, or a combined header with one old range per parent.
+/// A combined hunk is described by its first parent and the merge result.
+fn parse_hunk_header(header: &str) -> Option<PendingHunk> {
+    let parents = header.bytes().take_while(|&b| b == b'@').count();
+    let (marker, rest) = header.split_at(parents);
+    let parents = parents.checked_sub(1).filter(|&n| n > 0)?;
+    let (ranges, tail) = rest.strip_prefix(' ')?.split_once(&format!(" {marker}"))?;
     if !tail.is_empty() && !tail.starts_with(' ') && !tail.starts_with('\t') {
         return None;
     }
-    let (old, new) = ranges.split_once(' ')?;
-    let (old_start, old_count) = parse_range(old.strip_prefix('-')?)?;
+    let (old, new) = ranges.rsplit_once(' ')?;
+    let old = old
+        .split(' ')
+        .map(|range| parse_range(range.strip_prefix('-')?))
+        .collect::<Option<Vec<_>>>()?;
+    if old.len() != parents {
+        return None;
+    }
+    let (old_start, old_count) = old[0];
     let (new_start, new_count) = parse_range(new.strip_prefix('+')?)?;
-    Some(DiffHunk {
-        header: header.to_string(),
-        old_start,
-        old_count,
-        new_start,
-        new_count,
-        lines: Vec::new(),
+    Some(PendingHunk {
+        data: DiffHunk {
+            header: header.to_string(),
+            old_start,
+            old_count,
+            new_start,
+            new_count,
+            lines: Vec::new(),
+        },
+        old_remaining: old.into_iter().map(|(_, count)| count).collect(),
+        new_remaining: new_count,
     })
 }
 
@@ -222,6 +238,23 @@ fn git_header_paths(header: &str) -> (&str, &str) {
     }
 }
 
+/// Split the two names in `Binary files OLD and NEW differ`.
+fn binary_notice_paths<'a>(line: &'a str) -> Option<(&'a str, &'a str)> {
+    let names = line
+        .strip_prefix("Binary files ")?
+        .strip_suffix(" differ")?;
+    // Names can contain " and ". Prefer the same path below two different roots.
+    let mut splits = names
+        .match_indices(" and ")
+        .map(|(i, separator)| (&names[..i], &names[i + separator.len()..]));
+    let first = splits.clone().next()?;
+    let same = splits.find(|(old, new)| {
+        let below_root = |path: &'a str| path.split_once('/').map(|(_, rest)| rest);
+        below_root(old).is_some_and(|old| below_root(new) == Some(old))
+    });
+    Some(same.unwrap_or(first))
+}
+
 fn make_file(old_path: String, new_path: String) -> DiffFile {
     DiffFile {
         old_path,
@@ -237,48 +270,75 @@ fn make_file(old_path: String, new_path: String) -> DiffFile {
 
 struct PendingHunk {
     data: DiffHunk,
-    old_remaining: u32,
+    /// Lines left in each parent. An ordinary diff has one parent.
+    old_remaining: Vec<u32>,
     new_remaining: u32,
 }
 
 impl PendingHunk {
     fn accept(&mut self, line: &str, file: &mut DiffFile) -> bool {
-        let (line_type, content, old, new) = match line.as_bytes().first() {
-            Some(b'+') if self.new_remaining > 0 => (DiffLineType::Added, &line[1..], false, true),
-            Some(b'-') if self.old_remaining > 0 => {
-                (DiffLineType::Removed, &line[1..], true, false)
+        // GNU diff translates the text after the backslash.
+        if let Some(notice) = line.strip_prefix("\\ ") {
+            if self.data.lines.is_empty() {
+                return false;
             }
-            Some(b' ') | None if self.old_remaining > 0 && self.new_remaining > 0 => {
-                let content = line.strip_prefix(' ').unwrap_or(line);
-                (DiffLineType::Context, content, true, true)
+            self.push(DiffLineType::NoNewline, notice, None, None);
+            return true;
+        }
+        // Each parent has one marker column. Some tools trim blank context lines.
+        let parents = self.old_remaining.len();
+        let (markers, content) = if line.is_empty() {
+            (None, line)
+        } else {
+            match line.split_at_checked(parents) {
+                Some((markers, content)) => (Some(markers.as_bytes()), content),
+                None => return false,
             }
-            _ if line == r"\ No newline at end of file" && !self.data.lines.is_empty() => {
-                (DiffLineType::NoNewline, &line[2..], false, false)
-            }
-            _ => return false,
         };
-        let old_line_number = old.then(|| {
-            let number = self.data.old_start + (self.data.old_count - self.old_remaining);
-            self.old_remaining -= 1;
-            number
-        });
-        let new_line_number = new.then(|| {
-            let number = self.data.new_start + (self.data.new_count - self.new_remaining);
-            self.new_remaining -= 1;
-            number
-        });
+        let has = |marker| markers.is_some_and(|m| m.contains(&marker));
+        if markers.is_some_and(|m| m.iter().any(|b| !b" +-".contains(b))) || has(b'+') && has(b'-')
+        {
+            return false;
+        }
+        let (line_type, old_marker) = if has(b'-') {
+            (DiffLineType::Removed, b'-')
+        } else if has(b'+') {
+            (DiffLineType::Added, b' ')
+        } else {
+            (DiffLineType::Context, b' ')
+        };
+        let in_old = |parent: usize| markers.map_or(b' ', |m| m[parent]) == old_marker;
+        let in_new = line_type != DiffLineType::Removed;
+        if in_new && self.new_remaining == 0
+            || (0..parents).any(|parent| in_old(parent) && self.old_remaining[parent] == 0)
+        {
+            return false;
+        }
+
+        let old_line_number =
+            in_old(0).then(|| self.data.old_start + (self.data.old_count - self.old_remaining[0]));
+        let new_line_number =
+            in_new.then(|| self.data.new_start + (self.data.new_count - self.new_remaining));
+        for parent in (0..parents).filter(|&parent| in_old(parent)) {
+            self.old_remaining[parent] -= 1;
+        }
+        self.new_remaining -= u32::from(in_new);
         match line_type {
             DiffLineType::Added => file.additions = file.additions.saturating_add(1),
             DiffLineType::Removed => file.deletions = file.deletions.saturating_add(1),
             _ => {}
         }
+        self.push(line_type, content, old_line_number, new_line_number);
+        true
+    }
+
+    fn push(&mut self, line_type: DiffLineType, content: &str, old: Option<u32>, new: Option<u32>) {
         self.data.lines.push(DiffLine {
             line_type,
             content: content.to_string(),
-            old_line_number,
-            new_line_number,
+            old_line_number: old,
+            new_line_number: new,
         });
-        true
     }
 }
 
@@ -294,7 +354,7 @@ fn finish_file(files: &mut Vec<DiffFile>, file: &mut Option<DiffFile>) {
     }
 }
 
-/// Parse Git and ordinary unified patches. Unsupported records are skipped.
+/// Parse Git, combined, and ordinary unified patches. Unsupported records are skipped.
 pub fn parse_diff(diff_text: &str) -> Vec<DiffFile> {
     let mut files = Vec::new();
     let mut file: Option<DiffFile> = None;
@@ -317,6 +377,14 @@ pub fn parse_diff(diff_text: &str) -> Vec<DiffFile> {
             let (old, new) = git_header_paths(header);
             file = Some(make_file(patch_path(old, "a/"), patch_path(new, "b/")));
             has_file_headers = false;
+        } else if let Some(path) = line
+            .strip_prefix("diff --cc ")
+            .or_else(|| line.strip_prefix("diff --combined "))
+        {
+            finish_file(&mut files, &mut file);
+            let path = decode_path(path);
+            file = Some(make_file(path.clone(), path));
+            has_file_headers = false;
         } else if let (Some(old), Some(new)) = (
             line.strip_prefix("--- "),
             lines.peek().and_then(|line| line.strip_prefix("+++ ")),
@@ -335,6 +403,21 @@ pub fn parse_diff(diff_text: &str) -> Vec<DiffFile> {
             } else if current.new_path.is_empty() {
                 current.status = FileStatus::Deleted;
             }
+            has_file_headers = true;
+        } else if let (true, Some((old, new))) = (
+            // A Git header introduces its own notice. Without one, the notice is a file.
+            has_file_headers || file.is_none(),
+            binary_notice_paths(line),
+        ) {
+            finish_file(&mut files, &mut file);
+            let mut binary = make_file(patch_path(old, "a/"), patch_path(new, "b/"));
+            binary.binary = true;
+            if binary.old_path.is_empty() {
+                binary.status = FileStatus::Added;
+            } else if binary.new_path.is_empty() {
+                binary.status = FileStatus::Deleted;
+            }
+            file = Some(binary);
             has_file_headers = true;
         } else if let Some(current) = file.as_mut() {
             if line.starts_with("new file mode ") {
@@ -357,12 +440,8 @@ pub fn parse_diff(diff_text: &str) -> Vec<DiffFile> {
                 || (line.starts_with("Binary files ") && line.ends_with(" differ"))
             {
                 current.binary = true;
-            } else if let Some(data) = parse_hunk_header(line) {
-                hunk = Some(PendingHunk {
-                    old_remaining: data.old_count,
-                    new_remaining: data.new_count,
-                    data,
-                });
+            } else {
+                hunk = parse_hunk_header(line);
             }
         }
     }
@@ -562,5 +641,119 @@ new mode 100755
         assert_eq!(files[1]["hunks"][0]["lines"][0]["type"], "removed");
         assert_eq!(files[1]["hunks"][0]["lines"][0]["oldLineNumber"], 4);
         assert_eq!(files[1]["hunks"][0]["lines"][1]["newLineNumber"], 8);
+    }
+
+    #[test]
+    fn binary_notices_without_a_git_header_are_separate_files() {
+        let diff = concat!(
+            "diff -ru a/a.txt b/a.txt\n--- a/a.txt\t2000-01-01\n+++ b/a.txt\t2000-01-01\n",
+            "@@ -1 +1 @@\n-1\n+2\n",
+            "Binary files a/logo.png and b/logo.png differ\n",
+            "Binary files a/x and y.bin and b/x and y.bin differ\n"
+        );
+        let files = parse_diff(diff);
+        assert_eq!(files.len(), 3);
+        assert!(files.iter().all(|f| f.status == FileStatus::Modified));
+        assert!(!files[0].binary);
+        assert_eq!(files[0].hunks.len(), 1);
+        assert!(files[1].binary && files[2].binary);
+        assert_eq!(files[1].old_path, "logo.png");
+        assert_eq!(files[1].new_path, "logo.png");
+        assert_eq!(files[2].new_path, "x and y.bin");
+    }
+
+    #[test]
+    fn binary_notices_report_added_and_deleted_files() {
+        let files = parse_diff(concat!(
+            "Binary files /dev/null and b/new.png differ\n",
+            "Binary files a/old.png and /dev/null differ\n"
+        ));
+        assert_eq!(files[0].status, FileStatus::Added);
+        assert_eq!(files[1].status, FileStatus::Deleted);
+    }
+
+    #[test]
+    fn a_binary_notice_alone_is_a_changed_file() {
+        let files = parse_diff("Binary files old/logo.png and new/logo.png differ\n");
+        assert_eq!(files.len(), 1);
+        assert!(files[0].binary);
+        assert_eq!(files[0].old_path, "old/logo.png");
+        assert_eq!(files[0].new_path, "new/logo.png");
+    }
+
+    #[test]
+    fn localized_missing_newline_notices_do_not_end_the_hunk() {
+        let diff = concat!(
+            "--- a.txt\n+++ b.txt\n@@ -1 +1 @@\n-old\n",
+            "\\ Kein Zeilenumbruch am Dateiende.\n+new\n",
+            "\\ Kein Zeilenumbruch am Dateiende.\n"
+        );
+        let files = parse_diff(diff);
+        assert_eq!((files[0].additions, files[0].deletions), (1, 1));
+        let lines = &files[0].hunks[0].lines;
+        assert_eq!(lines.len(), 4);
+        assert_eq!(lines[1].line_type, DiffLineType::NoNewline);
+        assert_eq!(lines[1].content, "Kein Zeilenumbruch am Dateiende.");
+    }
+
+    #[test]
+    fn parses_merge_conflicts_as_combined_diffs() {
+        let diff = concat!(
+            "diff --git a/a.sh b/a.sh\nold mode 100644\nnew mode 100755\n",
+            "diff --cc f b.txt\nindex e788115,42b8e7a..0000000\n",
+            "--- a/f b.txt\n+++ b/f b.txt\n@@@ -1,4 -1,3 +1,7 @@@ ctx\n",
+            "  one\n- gone\n++<<<<<<< HEAD\n +ours\n++=======\n+ theirs\n",
+            "++>>>>>>> o\n  three\n",
+            "diff --git a/z b/z\n--- a/z\n+++ b/z\n@@ -1 +1 @@\n-1\n+2\n"
+        );
+        let files = parse_diff(diff);
+        assert_eq!(files.len(), 3);
+        assert_eq!(files[0].new_path, "a.sh");
+        assert!(files[0].hunks.is_empty());
+        let file = &files[1];
+        assert_eq!(file.old_path, "f b.txt");
+        assert_eq!(file.new_path, "f b.txt");
+        assert_eq!(file.status, FileStatus::Modified);
+        assert_eq!((file.additions, file.deletions), (5, 1));
+        let hunk = &file.hunks[0];
+        assert_eq!((hunk.old_start, hunk.old_count), (1, 4));
+        assert_eq!((hunk.new_start, hunk.new_count), (1, 7));
+        let numbers: Vec<_> = hunk
+            .lines
+            .iter()
+            .map(|l| (l.content.as_str(), l.old_line_number, l.new_line_number))
+            .collect();
+        assert_eq!(
+            numbers,
+            [
+                ("one", Some(1), Some(1)),
+                ("gone", Some(2), None),
+                ("<<<<<<< HEAD", None, Some(2)),
+                ("ours", Some(3), Some(3)),
+                ("=======", None, Some(4)),
+                ("theirs", None, Some(5)),
+                (">>>>>>> o", None, Some(6)),
+                ("three", Some(4), Some(7)),
+            ]
+        );
+        assert_eq!(files[2].additions, 1);
+    }
+
+    #[test]
+    fn combined_diffs_without_hunks_keep_their_own_record() {
+        let diff = concat!(
+            "diff --cc logo.png\nindex 1,2..3\nBinary files differ\n",
+            "diff --combined gone.rs\nindex 1,2..0\ndeleted file mode 100644,100644\n",
+            "--- a/gone.rs\n+++ /dev/null\n@@@ -1,1 -1,1 +0,0 @@@\n--old\n"
+        );
+        let files = parse_diff(diff);
+        assert_eq!(files.len(), 2);
+        assert!(files[0].binary);
+        assert_eq!(files[0].new_path, "logo.png");
+        assert_eq!(files[1].status, FileStatus::Deleted);
+        assert_eq!(files[1].old_path, "gone.rs");
+        assert_eq!(files[1].deletions, 1);
+        let bad = "diff --cc x\n@@@ -1 +1 @@@\n++a\n@@@@ -1 -1 +1 @@@@\n+++a\n";
+        assert!(parse_diff(bad)[0].hunks.is_empty());
     }
 }

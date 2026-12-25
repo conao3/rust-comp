@@ -85,8 +85,8 @@ Theme preference is saved in `localStorage` and restored on next launch.
 
 ### Prerequisites
 
-- [Rust](https://rustup.rs/) (1.70+)
-- [Node.js](https://nodejs.org/) (18+) with pnpm
+- [Rust](https://rustup.rs/) (rustup installs the version pinned in `rust-toolchain.toml`)
+- [Node.js](https://nodejs.org/) (20.19+ or 22.12+) with pnpm
 - Linux: `webkit2gtk`, `gtk3`, `libsoup` (see [Tauri prerequisites](https://tauri.app/start/prerequisites/))
 
 ### Build from Source
@@ -116,11 +116,12 @@ cp src-tauri/target/release/comp ~/.local/bin/comp
 
 ### NixOS / Nix
 
-```nix
-# In your nix shell / configuration:
-# (package derivation coming soon)
-nix-shell -p webkitgtk_4_1 pkg-config
-pnpm tauri build
+The flake provides a development shell with the toolchain and system libraries:
+
+```bash
+nix develop
+pnpm install
+pnpm tauri build --no-bundle
 ```
 
 ## Development
@@ -128,6 +129,9 @@ pnpm tauri build
 ```bash
 # Start dev server (hot reload)
 pnpm tauri dev
+
+# Start dev server with test/sample.patch
+./test/run-sample.sh
 
 # TypeScript type check
 pnpm tsc --noEmit
@@ -167,7 +171,7 @@ rust-comp/
 ### How It Works
 
 1. The `comp` binary selects the input, reports read or Git errors, and passes the text to Tauri in memory.
-2. Rust parses the patch once and keeps the structured result. It recognizes Git and plain unified patches, including renames, copies, and binary notices.
+2. Rust parses the patch once and keeps the structured result. It recognizes Git and plain unified patches, including renames, copies, binary notices, and the combined diffs that Git prints for merge conflicts. Old line numbers in a combined diff refer to the first parent.
 3. React reads the already parsed diff through `cmd_get_initial_diff`. This command does not accept file paths or run Git.
 4. React renders the structured data in the selected theme and view mode.
 

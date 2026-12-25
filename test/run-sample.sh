@@ -18,11 +18,6 @@ if [[ "${1:-}" == "--release" ]]; then
   fi
   cat "$PATCH" | "$BIN"
 else
-  # Pipe through COMP_DIFF_PATH so tauri dev picks it up.
-  # The dev server must be running separately: pnpm tauri dev
-  export COMP_DIFF_PATH
-  COMP_DIFF_PATH="$(mktemp /tmp/comp-sample.XXXXXX.patch)"
-  cp "$PATCH" "$COMP_DIFF_PATH"
-  echo "Sample diff written to: $COMP_DIFF_PATH"
-  echo "Open the dev server window and it will load this diff."
+  cd "$REPO_DIR"
+  COMP_DIFF_PATH="$PATCH" exec pnpm tauri dev
 fi

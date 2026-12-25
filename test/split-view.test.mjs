@@ -199,3 +199,150 @@ test("very long changed lines are still rendered as text", () => {
   assert.doesNotMatch(html, /<tag>/);
   assert.match(html, /(?:&amp;&lt;tag&gt;){2000}!/);
 });
+
+function renderLines(lines, viewMode, extra = {}) {
+  return renderToStaticMarkup(
+    createElement(DiffFileView, {
+      file: { ...file, ...extra, hunks: [{ ...file.hunks[0], lines }] },
+      viewMode,
+      id: "diff-file-0",
+    }),
+  );
+}
+
+function splitRows(lines) {
+  const html = renderLines(lines, "split");
+  return [...html.matchAll(/<tr class="diff-line">.*?<\/tr>/gs)].map(([row]) =>
+    [...row.matchAll(/<td class="diff-line-content[^>]*>(.*?)<\/td>/gs)].map(
+      ([, content]) => content,
+    ),
+  );
+}
+
+const removed = (content, oldLineNumber) => ({
+  type: "removed",
+  content,
+  oldLineNumber,
+});
+const added = (content, newLineNumber) => ({
+  type: "added",
+  content,
+  newLineNumber,
+});
+const noNewline = {
+  type: "no_newline",
+  content: "No newline at end of file",
+};
+
+test("split view pairs a changed block line by line", () => {
+  assert.deepEqual(
+    splitRows([
+      removed("a1", 1),
+      removed("b1", 2),
+      removed("c1", 3),
+      added("a2", 1),
+      added("b2", 2),
+    ]),
+    [
+      ["a1", "a2"],
+      ["b1", "b2"],
+      ["c1", ""],
+    ],
+  );
+});
+
+test("split view shows a missing newline only on the side that lacks it", () => {
+  const marker = noNewline.content;
+  assert.deepEqual(
+    splitRows([removed("old", 1), noNewline, added("new", 1), noNewline]),
+    [
+      ["old", "new"],
+      [marker, marker],
+    ],
+  );
+  assert.deepEqual(splitRows([removed("x", 1), noNewline, added("x", 1)]), [
+    ["x", "x"],
+    [marker, ""],
+  ]);
+  assert.deepEqual(splitRows([removed("x", 1), added("x", 1), noNewline]), [
+    ["x", "x"],
+    ["", marker],
+  ]);
+  assert.deepEqual(
+    splitRows([
+      { type: "context", content: "same", oldLineNumber: 1, newLineNumber: 1 },
+      noNewline,
+    ]),
+    [
+      ["same", "same"],
+      [marker, marker],
+    ],
+  );
+});
+
+test("unified view marks changed words in every pair of a block", () => {
+  const html = renderLines(
+    [
+      removed("let a = 1;", 1),
+      removed("let b = 1;", 2),
+      noNewline,
+      added("let a = 2;", 1),
+      added("let b = 2;", 2),
+    ],
+    "unified",
+  );
+  assert.equal(html.match(/class="inline-diff-removed">1</g)?.length, 2);
+  assert.equal(html.match(/class="inline-diff-added">2</g)?.length, 2);
+  const text = html.replace(/<[^>]*>/g, "");
+  const order = ["a = 1", "b = 1", "No newline", "a = 2", "b = 2"].map((part) =>
+    text.indexOf(part),
+  );
+  assert.ok(order.every((at, i) => at > (order[i - 1] ?? -1)));
+});
+
+test("combined hunk headers show only the trailing context", () => {
+  const combined = {
+    ...file.hunks[0],
+    header: "@@@ -1,2 -1,2 +1,3 @@@ fn main()",
+  };
+  const html = renderToStaticMarkup(
+    createElement(DiffFileView, {
+      file: { ...file, hunks: [combined] },
+      viewMode: "unified",
+      id: "diff-file-0",
+    }),
+  );
+  assert.match(html, /<span class="diff-hunk-context">fn main\(\)<\/span>/);
+});
+
+test("markup in paths, headers, and changed lines is never emitted as HTML", () => {
+  const evil = `<img src=x onerror="alert(1)">`;
+  const hunk = {
+    ...file.hunks[0],
+    header: `@@ -1 +1 @@ ${evil}`,
+    lines: [
+      removed(`a ${evil}`, 1),
+      added(`b ${evil}`, 1),
+      { type: "context", content: evil, oldLineNumber: 2, newLineNumber: 2 },
+    ],
+  };
+  for (const language of [undefined, "html", "typescript", "markdown"]) {
+    for (const viewMode of ["unified", "split"]) {
+      const html = renderToStaticMarkup(
+        createElement(DiffFileView, {
+          file: {
+            ...file,
+            oldPath: evil,
+            newPath: evil,
+            language,
+            hunks: [hunk],
+          },
+          viewMode,
+          id: "diff-file-0",
+        }),
+      );
+      assert.doesNotMatch(html, /<img/);
+      assert.match(html, /&lt;/);
+    }
+  }
+});
