@@ -5,11 +5,7 @@ import {
   DiffLineSplitLeft,
   DiffLineSplitRight,
 } from "./DiffLineView";
-import {
-  inlineDiffRemoved,
-  inlineDiffAdded,
-  renderInlineDiffHtml,
-} from "../../utils/inlineDiff";
+import { inlineDiffPair, renderInlineDiffHtml } from "../../utils/inlineDiff";
 
 interface Props {
   hunk: DiffHunk;
@@ -127,21 +123,17 @@ function buildUnifiedLinesWithInlineDiff(
     const { removed, added, end } = readChangeBlock(lines, i);
     const paired = Math.min(removed.length, added.length);
     for (let n = 0; n < paired; n++) {
-      const before = removed[n].content;
-      const after = added[n].content;
+      const [before, after] = inlineDiffPair(
+        removed[n].content,
+        added[n].content,
+      );
       inlineHtml.set(
         removed[n],
-        renderInlineDiffHtml(
-          inlineDiffRemoved(before, after),
-          "inline-diff-removed",
-        ),
+        renderInlineDiffHtml(before, "inline-diff-removed"),
       );
       inlineHtml.set(
         added[n],
-        renderInlineDiffHtml(
-          inlineDiffAdded(before, after),
-          "inline-diff-added",
-        ),
+        renderInlineDiffHtml(after, "inline-diff-added"),
       );
     }
     i = Math.max(end, i + 1);

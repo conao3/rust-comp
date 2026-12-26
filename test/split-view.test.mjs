@@ -19,6 +19,9 @@ const { default: DiffViewer } = await server.ssrLoadModule(
   "/src/components/DiffViewer/index.tsx",
 );
 
+const { inlineDiffPair, inlineDiffRemoved, inlineDiffAdded } =
+  await server.ssrLoadModule("/src/utils/inlineDiff.ts");
+
 const { ThemeProvider, useTheme } = await server.ssrLoadModule(
   "/src/context/ThemeContext.tsx",
 );
@@ -298,6 +301,43 @@ test("unified view marks changed words in every pair of a block", () => {
     text.indexOf(part),
   );
   assert.ok(order.every((at, i) => at > (order[i - 1] ?? -1)));
+});
+
+test("inline highlights keep astral characters whole", () => {
+  const html = renderLines(
+    [removed("a \u{1F600} z", 1), added("a \u{1F601} z", 1)],
+    "unified",
+  );
+  assert.ok(
+    html.includes('a <span class="inline-diff-removed">\u{1F600}</span> z'),
+  );
+  assert.ok(
+    html.includes('a <span class="inline-diff-added">\u{1F601}</span> z'),
+  );
+});
+
+test("paired inline diff matches both single-sided results", () => {
+  const cases = [
+    ["", ""],
+    ["a", ""],
+    ["a b", "b a"],
+    ["let a = 1;", "let a = 2;"],
+    ["!".repeat(501), "b"],
+    ["a".repeat(8193), ""],
+  ];
+  for (const [before, after] of cases) {
+    const pair = inlineDiffPair(before, after);
+    assert.deepEqual(pair, [
+      inlineDiffRemoved(before, after),
+      inlineDiffAdded(before, after),
+    ]);
+    pair.forEach((segments, side) =>
+      assert.equal(
+        segments.map(({ text }) => text).join(""),
+        [before, after][side],
+      ),
+    );
+  }
 });
 
 test("combined hunk headers show only the trailing context", () => {

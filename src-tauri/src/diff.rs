@@ -62,11 +62,16 @@ pub struct DiffFile {
     pub language: Option<String>,
 }
 
-/// Detect programming language from file extension.
+/// Detect programming language from file extension, or from the name `Dockerfile`.
 pub fn detect_language(path: &str) -> Option<String> {
-    let ext = std::path::Path::new(path)
-        .extension()
-        .and_then(|e| e.to_str())?;
+    let path = std::path::Path::new(path);
+    if path
+        .file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("dockerfile"))
+    {
+        return Some("dockerfile".to_string());
+    }
+    let ext = path.extension().and_then(|e| e.to_str())?;
     let lang = match ext.to_lowercase().as_str() {
         "rs" => "rust",
         "ts" | "tsx" => "typescript",
@@ -462,7 +467,7 @@ mod tests {
 index abc1234..def5678 100644
 --- a/src/main.rs
 +++ b/src/main.rs
-@@ -1,5 +1,6 @@
+@@ -1,3 +1,4 @@
  fn main() {
 -    println!("hello");
 +    println!("hello, world!");
@@ -474,6 +479,42 @@ index abc1234..def5678 100644
         assert_eq!(files[0].new_path, "src/main.rs");
         assert_eq!(files[0].additions, 2);
         assert_eq!(files[0].deletions, 1);
+    }
+
+    #[test]
+    fn detects_dockerfile_by_name_and_extension() {
+        for path in ["Dockerfile", "dir/Dockerfile", "build.dockerfile"] {
+            assert_eq!(detect_language(path).as_deref(), Some("dockerfile"));
+        }
+        for path in ["Makefile", "Dockerfile/README", "notes.txt", ""] {
+            assert_eq!(detect_language(path), None);
+        }
+    }
+
+    #[test]
+    fn sample_patch_hunks_match_their_declared_counts() {
+        let sample = include_str!("../../test/sample.patch");
+        let files = parse_diff(sample);
+        assert_eq!(files.len(), 7);
+        let hunks: Vec<_> = files.iter().flat_map(|file| &file.hunks).collect();
+        let body_lines = sample
+            .lines()
+            .filter(|line| {
+                line.starts_with([' ', '+', '-'])
+                    && !line.starts_with("--- ")
+                    && !line.starts_with("+++ ")
+            })
+            .count();
+        assert_eq!(
+            hunks.iter().map(|hunk| hunk.lines.len()).sum::<usize>(),
+            body_lines
+        );
+        for hunk in hunks {
+            let old = hunk.lines.iter().filter(|l| l.old_line_number.is_some());
+            let new = hunk.lines.iter().filter(|l| l.new_line_number.is_some());
+            assert_eq!(old.count(), hunk.old_count as usize, "{}", hunk.header);
+            assert_eq!(new.count(), hunk.new_count as usize, "{}", hunk.header);
+        }
     }
 
     #[test]

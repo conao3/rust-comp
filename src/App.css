@@ -462,9 +462,6 @@ body {
   table-layout: fixed;
 }
 
-.diff-unified {
-}
-
 .diff-col-line-num {
   width: var(--line-num-width);
   min-width: 40px;
@@ -737,20 +734,6 @@ td.diff-line-empty {
 }
 
 /* Dark theme token colors */
-[data-theme="github-dark"],
-[data-theme="gitlab-dark"] {
-  --hljs-comment: #8b949e;
-  --hljs-keyword: #ff7b72;
-  --hljs-string: #a5d6ff;
-  --hljs-number: #79c0ff;
-  --hljs-title: #d2a8ff;
-  --hljs-attr: #79c0ff;
-  --hljs-built-in: #ffa657;
-  --hljs-type: #ffa657;
-  --hljs-literal: #79c0ff;
-  --hljs-meta: #8b949e;
-}
-
 [data-theme="github-dark"] .hljs-comment,
 [data-theme="github-dark"] .hljs-quote,
 [data-theme="gitlab-dark"] .hljs-comment,

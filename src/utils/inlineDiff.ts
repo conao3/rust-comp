@@ -14,8 +14,8 @@ export interface InlineSegment {
  * Tokenize a line into words and symbols for word-level diffing.
  */
 function tokenize(line: string): string[] {
-  // Split on word boundaries while keeping delimiters
-  return line.split(/(\s+|[^a-zA-Z0-9_])/g).filter((t) => t.length > 0);
+  // Split on word boundaries while keeping delimiters and whole code points
+  return line.split(/(\s+|[^a-zA-Z0-9_])/gu).filter((t) => t.length > 0);
 }
 
 /**
@@ -61,6 +61,41 @@ function lcs(a: string[], b: string[]): ("eq" | "del" | "ins")[] {
 }
 
 /**
+ * Compute inline diff segments for both sides of a changed line in one pass.
+ * `changed=true` marks deleted tokens on the removed side (first) and
+ * inserted tokens on the added side (second).
+ */
+export function inlineDiffPair(
+  removedLine: string,
+  addedLine: string,
+): [InlineSegment[], InlineSegment[]] {
+  const unchanged = (): [InlineSegment[], InlineSegment[]] => [
+    [{ text: removedLine, changed: false }],
+    [{ text: addedLine, changed: false }],
+  ];
+  // Keep generated or minified lines readable without tokenizing very large strings.
+  if (removedLine.length + addedLine.length > 8192) return unchanged();
+  const tokA = tokenize(removedLine);
+  const tokB = tokenize(addedLine);
+
+  // Skip expensive diff for very long lines (performance guard)
+  if (tokA.length + tokB.length > 500) return unchanged();
+
+  // Equal leading tokens always match, so only the tails need the DP table.
+  let start = 0;
+  while (start < tokA.length && tokA[start] === tokB[start]) start++;
+  const removed = tokA.slice(0, start).map((text) => ({ text, changed: false }));
+  const added = removed.map((seg) => ({ ...seg }));
+  let iA = start;
+  let iB = start;
+  for (const op of lcs(tokA.slice(start), tokB.slice(start))) {
+    if (op !== "ins") removed.push({ text: tokA[iA++], changed: op === "del" });
+    if (op !== "del") added.push({ text: tokB[iB++], changed: op === "ins" });
+  }
+  return [mergeSegments(removed), mergeSegments(added)];
+}
+
+/**
  * Compute inline diff segments for a removed line.
  * Returns segments where `changed=true` marks tokens that were deleted.
  */
@@ -68,38 +103,7 @@ export function inlineDiffRemoved(
   removedLine: string,
   addedLine: string,
 ): InlineSegment[] {
-  // Keep generated or minified lines readable without tokenizing very large strings.
-  if (removedLine.length + addedLine.length > 8192) {
-    return [{ text: removedLine, changed: false }];
-  }
-  const tokA = tokenize(removedLine);
-  const tokB = tokenize(addedLine);
-
-  // Skip expensive diff for very long lines (performance guard)
-  if (tokA.length + tokB.length > 500) {
-    return [{ text: removedLine, changed: false }];
-  }
-
-  const ops = lcs(tokA, tokB);
-  const segments: InlineSegment[] = [];
-  let iA = 0;
-  let iB = 0;
-
-  for (const op of ops) {
-    if (op === "eq") {
-      segments.push({ text: tokA[iA], changed: false });
-      iA++;
-      iB++;
-    } else if (op === "del") {
-      segments.push({ text: tokA[iA], changed: true });
-      iA++;
-    } else {
-      // ins: skip (we're on the removed side)
-      iB++;
-    }
-  }
-
-  return mergeSegments(segments);
+  return inlineDiffPair(removedLine, addedLine)[0];
 }
 
 /**
@@ -110,37 +114,7 @@ export function inlineDiffAdded(
   removedLine: string,
   addedLine: string,
 ): InlineSegment[] {
-  // Keep generated or minified lines readable without tokenizing very large strings.
-  if (removedLine.length + addedLine.length > 8192) {
-    return [{ text: addedLine, changed: false }];
-  }
-  const tokA = tokenize(removedLine);
-  const tokB = tokenize(addedLine);
-
-  if (tokA.length + tokB.length > 500) {
-    return [{ text: addedLine, changed: false }];
-  }
-
-  const ops = lcs(tokA, tokB);
-  const segments: InlineSegment[] = [];
-  let iA = 0;
-  let iB = 0;
-
-  for (const op of ops) {
-    if (op === "eq") {
-      segments.push({ text: tokB[iB], changed: false });
-      iA++;
-      iB++;
-    } else if (op === "del") {
-      // del: skip (we're on the added side)
-      iA++;
-    } else {
-      segments.push({ text: tokB[iB], changed: true });
-      iB++;
-    }
-  }
-
-  return mergeSegments(segments);
+  return inlineDiffPair(removedLine, addedLine)[1];
 }
 
 /**

@@ -2,7 +2,7 @@ diff --git a/src-tauri/src/diff.rs b/src-tauri/src/diff.rs
 index 3a1b2c4..9f8e7d2 100644
 --- a/src-tauri/src/diff.rs
 +++ b/src-tauri/src/diff.rs
-@@ -1,12 +1,18 @@
+@@ -1,13 +1,19 @@
 +use std::collections::HashMap;
 +
  use serde::{Deserialize, Serialize};
@@ -40,7 +40,7 @@ index 3a1b2c4..9f8e7d2 100644
          } else if let Some(ref mut file) = current_file {
              if line.starts_with("--- ") {
                  // skip
-@@ -60,3 +68,9 @@ pub fn parse_diff(input: &str) -> Vec<DiffFile> {
+@@ -60,3 +68,10 @@ pub fn parse_diff(input: &str) -> Vec<DiffFile> {
      save_current(&mut files, &mut current_file, &mut current_hunk);
      files
  }
@@ -55,7 +55,7 @@ diff --git a/src/components/DiffViewer/DiffViewer.tsx b/src/components/DiffViewe
 index c2d3e4f..a1b2c3d 100644
 --- a/src/components/DiffViewer/DiffViewer.tsx
 +++ b/src/components/DiffViewer/DiffViewer.tsx
-@@ -1,7 +1,10 @@
+@@ -1,8 +1,11 @@
  import React from "react";
 +import { useMemo } from "react";
  import { DiffFile } from "../../types/diff";
@@ -67,7 +67,7 @@ index c2d3e4f..a1b2c3d 100644
 +  filter?: string;
  }
  
-@@ -9,9 +12,18 @@ interface Props {
+@@ -9,7 +12,17 @@ interface Props {
  export default function DiffViewer({ files }: Props) {
 +export default function DiffViewer({ files, filter }: Props) {
 +  const filtered = useMemo(() => {
@@ -115,7 +115,7 @@ new file mode 100644
 index 0000000..2c4e6a1
 --- /dev/null
 +++ b/src/components/EmptyState.css
-@@ -0,0 +1,14 @@
+@@ -0,0 +1,18 @@
 +.empty-state {
 +  display: flex;
 +  flex-direction: column;
@@ -138,7 +138,7 @@ diff --git a/src/hooks/useDiff.ts b/src/hooks/useDiff.ts
 index 8b1d9e2..f4c7a81 100644
 --- a/src/hooks/useDiff.ts
 +++ b/src/hooks/useDiff.ts
-@@ -1,28 +1,36 @@
+@@ -1,18 +1,26 @@
 -import { useState, useEffect } from "react";
 +import { useState, useEffect, useCallback } from "react";
  import { invoke } from "@tauri-apps/api/core";
@@ -178,7 +178,7 @@ diff --git a/Makefile b/Makefile
 index 1c2d3e4..9a8b7c6 100644
 --- a/Makefile
 +++ b/Makefile
-@@ -1,10 +1,17 @@
+@@ -1,16 +1,22 @@
  BIN := comp
  INSTALL_DIR := $(HOME)/.local/bin
 +BUILD_DIR := src-tauri/target/release
