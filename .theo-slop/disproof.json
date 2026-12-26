@@ -1,0 +1,121 @@
+{
+  "auditor_commit": "2839b4cf8e1629bf1c0f2c4ff7c6f3bc3b045148",
+  "summary": {
+    "survived": 7,
+    "disproved": 4,
+    "vetoed": 2
+  },
+  "workflow_actions_lock_needed": false,
+  "notes": [
+    "All 13 audit IDs were assessed against the pinned tree. Disproved includes factual observations that fail the action threshold. Vetoed means the proposal risks an exported contract. No sleep calls were found. Preserve all timeout and cancellation victim delays. Rust conclusions use source and fixture inspection because cargo and rustc were unavailable.",
+    "For S5, Node 24.22.3 ran the 10wh.md harness with three warmups and 12 alternating AB/BA batches of 256 pairs sharing 230 of 231 tokens. Median paired speedup was 20.67x and minimum was 12.81x. Equality also held for all 7,225 ordered pairs of strings of length 0 through 3 over a, space, ! and U+1F601 and for single-sided inputs around 500 tokens and 8192 code units. Equivalence includes the existing S1 bug. No general UI speedup is claimed.",
+    "CI lead outside the 13 findings: ci.yml typechecks before tests and package.json runs tsc again in build with noEmit enabled in tsconfig.json. Omitting the earlier check would delay failures. The Stage 1 local timing does not establish a runner speedup. No workflow or action change is proposed."
+  ],
+  "s5_paired_ratios": [
+    12.81,
+    24.966,
+    24.8249,
+    17.7805,
+    20.4934,
+    14.7086,
+    25.7665,
+    20.8459,
+    19.9882,
+    23.7818,
+    16.4161,
+    23.0635
+  ],
+  "findings": [
+    {
+      "id": "S1",
+      "location": "src/utils/inlineDiff.ts:17",
+      "verdict": "survived",
+      "title": "Broken astral characters",
+      "evidence": "Node 24.22.3 ran both exports and renderInlineDiffHtml on U+1F600 versus U+1F601. Each output put U+D83D before the opening span and the low surrogate inside it. Joining plain segments masks this failure. DiffHunkView passes the markup to LineContent unchanged in unified mode. Keep code points intact and check both rendered sides."
+    },
+    {
+      "id": "S2",
+      "location": "test/sample.patch:5",
+      "verdict": "survived",
+      "title": "Malformed documented patch",
+      "evidence": "git apply --stat test/sample.patch exited 128 at line 25. Counting context on both sides found 7 bad headers among 11. Actual old/new counts by header line are 5=13/19, 43=3/10, 58=8/11, 70=7/17, 118=0/18, 141=18/26 and 181=16/22. PendingHunk::accept rejects the final brace of the first hunk when its counts run out. The smoke test checks presence and cli.rs checks input bytes. Neither checks completeness. Preserve the README demonstration when correcting the fixture."
+    },
+    {
+      "id": "S3",
+      "location": "src-tauri/src/diff.rs:465",
+      "verdict": "survived",
+      "title": "Incomplete ordinary test fixture",
+      "evidence": "In diff.rs test_parse_simple_diff, two context lines plus one deletion and two additions yield 3/4 against 5/6. EOF stores the pending hunk with two lines outstanding on each side. The path and totals still pass. Correct only this ordinary fixture. The huge declared range test intentionally exercises short input and parser tolerance must stay intact."
+    },
+    {
+      "id": "S4",
+      "location": "src-tauri/src/diff.rs:66",
+      "verdict": "survived",
+      "title": "Missing Dockerfile highlighting",
+      "evidence": "finish_file chooses the new path or the old path on deletion. For dir/Dockerfile, Path::extension returns None before the dockerfile arm. build.dockerfile works. The registered Dockerfile grammar never reaches split or context lines for the standard name because highlightLine escapes untagged text. Recognize that basename while preserving suffix detection and unknown-file fallback."
+    },
+    {
+      "id": "S5",
+      "location": "src/utils/inlineDiff.ts:67,109",
+      "verdict": "survived",
+      "title": "Repeated paired inline work",
+      "evidence": "DiffHunkView calls both exports with identical inputs for every unified replacement pair. Each computes its own LCS under the guards. Equal leading tokens always take the diagonal, leaving the same suffix table and insertion tie rule. The measured win applies to the paired prefix optimization only. Preserve both single-side exports, separate segment objects, escaping and both size guards. Recheck Unicode after S1."
+    },
+    {
+      "id": "S6",
+      "location": "src-tauri/src/diff.rs:401,415",
+      "verdict": "disproved",
+      "title": "Status helper",
+      "evidence": "At diff.rs:401 the text header may update an existing rename or copy. At 415 the standalone binary starts Modified. Git binary notices can take a third path. The plain-file, binary and metadata tests exercise these distinctions. The repeated empty-path checks are correct and extraction alone fixes no defect."
+    },
+    {
+      "id": "S7",
+      "location": "src/components/DiffViewer/DiffFileView.tsx:126-163",
+      "verdict": "disproved",
+      "title": "Table body extraction",
+      "evidence": "DiffFileView passes different modes and column groups. DiffHunkView renders different rows and split-view.test.mjs checks four and six columns. Only one branch maps hunks per render. Sharing JSX saves no repeated execution and has no verified benefit."
+    },
+    {
+      "id": "S8",
+      "location": "src/components/DiffViewer/DiffLineView.tsx:124,144",
+      "verdict": "vetoed",
+      "title": "Split component exports",
+      "evidence": "DiffLineSplitLeft and DiffLineSplitRight are named exports consumed by DiffHunkView. They select different numbers and the left border even for empty cells. Replacing them with a side prop breaks imports. Keeping adapters around another abstraction offers no demonstrated gain."
+    },
+    {
+      "id": "S9",
+      "location": "src/types/diff.ts:44,52",
+      "verdict": "vetoed",
+      "title": "Exported TypeScript contracts",
+      "evidence": "AppState and the optional DiffFile.collapsed property are part of the recorded module surface. Local useState and absence from Rust serialization do not rule out consumer imports, property access or typed object literals. Keep both."
+    },
+    {
+      "id": "S10",
+      "location": "package.json:16,19",
+      "verdict": "survived",
+      "title": "Unused direct dependencies",
+      "evidence": "Only package.json and pnpm-lock.yaml reference parse-diff and @tauri-apps/plugin-opener. lib.rs parses in Rust and registers only cmd_get_initial_diff. useDiff invokes it through @tauri-apps/api/core. No opener registration, build hook or test consumer was found. Keep the core API and synchronize the lockfile for frozen installs."
+    },
+    {
+      "id": "S11",
+      "location": "src/App.css:465,742",
+      "verdict": "survived",
+      "title": "Unused stylesheet declarations",
+      "evidence": "App.css:465 has no declarations. The ten --hljs-* names at 742-751 occur only at definition sites across tracked application files. Dark token selectors use literal colors and no script reads the properties. Limit cleanup to the empty rule and unused declarations. Preserve the diff-unified DOM class, theme selectors with live rules and token colors."
+    },
+    {
+      "id": "S12",
+      "location": "src/utils/highlight.ts:100",
+      "verdict": "disproved",
+      "title": "Highlight comment",
+      "evidence": "highlightLine calls highlightCode independently or escapes the line. The opening sentence is inaccurate, but the same comment explicitly describes independent highlighting. DiffLineView expects a per-line function. No continuation contract or runtime failure was established. Standalone wording cleanup is low priority churn."
+    },
+    {
+      "id": "S13",
+      "location": "src/context/ThemeContext.tsx:71",
+      "verdict": "disproved",
+      "title": "Theme and toolbar comments",
+      "evidence": "ThemeProvider sets data-theme and the dark selectors match that attribute. The class wording is imprecise. Toolbar section labels group controls. Removing those comments changes neither preference handling nor rendering and fails the cleanup threshold."
+    }
+  ]
+}
