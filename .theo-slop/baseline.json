@@ -1,0 +1,66 @@
+{
+  "base": "251d1d0164f3c8a00ac4d31512ef6e3e1357b982",
+  "environment": "Codex Cloud Linux, Node 24.22.3, pnpm 11.25.0",
+  "rust": {
+    "command": "cd src-tauri && cargo test",
+    "runs": 0,
+    "reason": "cargo, rustc and WebKitGTK 4.1 development files unavailable",
+    "unit_tests": 20,
+    "integration_tests": 2
+  },
+  "pnpm test": {
+    "wall_seconds": [
+      2.314947,
+      1.813648,
+      1.587877,
+      1.310572,
+      1.34075,
+      1.379254,
+      1.562841,
+      1.433834,
+      1.347484,
+      1.540484
+    ],
+    "median_seconds": 1.4871590000000001,
+    "exit_codes": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "flaky_tests_observed": 0,
+    "tests_per_run": 12
+  },
+  "pnpm tsc --noEmit": {
+    "wall_seconds": [
+      0.962884,
+      0.972472,
+      0.882394,
+      0.905261,
+      1.010597
+    ],
+    "median_seconds": 0.962884,
+    "exit_codes": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "pnpm build": {
+    "wall_seconds": [
+      1.611622
+    ],
+    "median_seconds": 1.611622,
+    "exit_codes": [
+      0
+    ]
+  }
+}

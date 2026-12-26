@@ -1,0 +1,27 @@
+251d1d0164f3c8a00ac4d31512ef6e3e1357b982
+
+rust_comp_lib
+pub fn run()
+pub fn run_with_initial_diff(diff_text: &str)
+Private modules diff and binary cli do not export parser or reader APIs to crate consumers.
+
+comp [PATCH | GIT DIFF ARGS...]
+-h or --help alone prints usage and exits successfully.
+Single existing file takes priority over Git arguments.
+Without arguments use COMP_DIFF_PATH, COMP_DIFF_TEXT, nonterminal stdin (including empty), then git diff.
+Input errors go to stderr with comp prefix and failure status.
+Preferences use comp-theme and comp-view-mode.
+
+Tauri cmd_get_initial_diff() -> DiffFile[]
+DiffFile { oldPath:string, newPath:string, status:added|deleted|modified|renamed|copied, binary:boolean, additions:u32, deletions:u32, hunks:DiffHunk[], language?:string }
+DiffHunk { header:string, oldStart:u32, oldCount:u32, newStart:u32, newCount:u32, lines:DiffLine[] }
+DiffLine { type:context|added|removed|no_newline, content:string, oldLineNumber?:u32, newLineNumber?:u32 }
+
+Private frontend package module exports
+App, Toolbar, FileTree, DiffViewer, DiffFileView, DiffHunkView (default components)
+DiffLineUnified, DiffLineSplitLeft, DiffLineSplitRight, ThemeProvider, useTheme, useDiff
+DiffLineType, DiffLine, DiffHunk, FileStatus, DiffFile (also collapsed?:boolean), AppState
+ThemeName = github-light | github-dark | gitlab-light | gitlab-dark
+ViewMode = unified | split
+IndexedDiffFile, filterFiles, InlineSegment, inlineDiffRemoved, inlineDiffAdded, renderInlineDiffHtml
+highlightCode, escapeHtml, highlightLine
